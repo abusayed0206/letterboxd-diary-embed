@@ -1,105 +1,64 @@
-/**
- * Welcome to Cloudflare Workers! This is your first worker.
- *
- * - Run `npm run dev` in your terminal to start a development server
- * - Open a browser tab at http://localhost:8787/ to see your worker in action
- * - Run `npm run deploy` to publish your worker
- *
- * Learn more at https://developers.cloudflare.com/workers/
- */
-
 import { getHtml, getRaw } from './letterboxd/letterboxd-helper';
 
 export interface Env {
-	// Example binding to KV. Learn more at https://developers.cloudflare.com/workers/runtime-apis/kv/
 	letterboxd_diary_cache: KVNamespace;
 	referer_log: KVNamespace;
-	//
-	// Example binding to Durable Object. Learn more at https://developers.cloudflare.com/workers/runtime-apis/durable-objects/
-	// MY_DURABLE_OBJECT: DurableObjectNamespace;
-	//
-	// Example binding to R2. Learn more at https://developers.cloudflare.com/workers/runtime-apis/r2/
-	// MY_BUCKET: R2Bucket;
-	//
-	// Example binding to a Service. Learn more at https://developers.cloudflare.com/workers/runtime-apis/service-bindings/
-	// MY_SERVICE: Fetcher;
-	//
-	// Example binding to a Queue. Learn more at https://developers.cloudflare.com/queues/javascript-apis/
-	// MY_QUEUE: Queue;
+}
+
+function textResponse(message: string, status: number): Response {
+	return new Response(message, {
+		status,
+		headers: {
+			'Content-Type': 'text/plain;charset=UTF-8',
+			'Access-Control-Allow-Origin': '*',
+		},
+	});
 }
 
 export default {
-	async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-		const queryParams = getQueryParamsFromUrl(request.url);
+	async fetch(request: Request, env: Env): Promise<Response> {
+		const { searchParams } = new URL(request.url);
+		if (searchParams.get('myip')) {
+			const [ipv4, ipv6] = await Promise.all([
+				fetch('https://api.ipify.org?format=json'),
+				fetch('https://api64.ipify.org?format=json'),
+			]);
+			return Response.json({
+				ipv4: (await ipv4.json<{ ip: string }>()).ip,
+				ipv6: (await ipv6.json<{ ip: string }>()).ip,
+			});
+		}
 
-		const test = queryParams.get('test') === 'false';
-		const cache = queryParams.get('nocache') !== 'false';
-		const username = queryParams.get('username');
-		const raw = queryParams.get('raw');
-		const myip = queryParams.get('myip');
+		const username = searchParams.get('username');
+		if (!username) return textResponse('400. Request missing Letterboxd username.', 400);
+		if (!/^[a-z0-9_]+$/i.test(username)) return textResponse('400. Invalid Letterboxd username.', 400);
 
-		if (myip) {
-			const ipv4 = await fetch('https://api.ipify.org?format=json');
-			const ipv6 = await fetch('https://api64.ipify.org?format=json');
+		const test = searchParams.get('test') === 'false';
+		const cache = !test && searchParams.get('nocache') !== 'false';
+		const raw = searchParams.get('raw') === 'true';
+		const cacheKey = `html:v2:${username}`;
+		let html = cache && !raw ? await env.letterboxd_diary_cache.get(cacheKey) : null;
 
-			return new Response(
-				JSON.stringify({
-					// @ts-ignore
-					ipv4: (await ipv4.json())?.ip,
-					// @ts-ignore
-					ipv6: (await ipv6.json())?.ip,
-				}),
-				{
-					headers: {
-						'content-type': 'application/json;charset=UTF-8',
-					},
+		if (html === null) {
+			try {
+				if (raw) {
+					return new Response(JSON.stringify(await getRaw(username), null, 2), {
+						headers: { 'Content-Type': 'application/json;charset=UTF-8' },
+					});
 				}
-			);
-		}
-
-		if (!username) {
-			return new Response('400. Request missing Letterboxd username.', {
-				status: 400,
-				headers: {
-					'content-type': 'text/plain;charset=UTF-8',
-					'Access-Control-Allow-Origin': '*',
-				},
-			});
-		}
-
-		if (raw === 'true') {
-			const raw = await getRaw(username);
-
-			return new Response(JSON.stringify(raw, null, 2), {
-				headers: {
-					'content-type': 'application/json;charset=UTF-8',
-				},
-			});
-		}
-
-		let html = !test && cache ? await env.letterboxd_diary_cache.get(username) : null;
-
-		if (!html) {
-			html = await getHtml(username, test);
-
-			if (html === null) {
-				return new Response('404. Letterboxd username not found.', {
-					status: 404,
-					headers: {
-						'content-type': 'text/plain;charset=UTF-8',
-						'Access-Control-Allow-Origin': '*',
-					},
-				});
+				html = await getHtml(username, test);
+			} catch (error) {
+				if (error instanceof Error && error.message.startsWith('No RSS feed found')) {
+					return textResponse('404. Letterboxd username not found.', 404);
+				}
+				console.error('Letterboxd feed request failed', error);
+				return textResponse('502. Could not load the Letterboxd feed.', 502);
 			}
 
-			if (!test && cache) {
-				await env.letterboxd_diary_cache.put(username, html, {
-					expirationTtl: 60 * 60, // seconds (= 1 hour)
-				});
-
+			if (cache) {
+				await env.letterboxd_diary_cache.put(cacheKey, html, { expirationTtl: 3600 });
 				const referer = request.headers.get('referer');
-
-				if (referer) {
+				if (referer && new TextEncoder().encode(referer).length <= 512) {
 					await env.referer_log.put(referer, 'true');
 				}
 			}
@@ -107,16 +66,9 @@ export default {
 
 		return new Response(html, {
 			headers: {
-				'content-type': 'text/html;charset=UTF-8',
+				'Content-Type': 'text/html;charset=UTF-8',
 				'Access-Control-Allow-Origin': '*',
 			},
 		});
 	},
 };
-
-function getQueryParamsFromUrl(url: string): URLSearchParams {
-	const urlObj = new URL(url);
-	const searchParams = urlObj.searchParams;
-
-	return searchParams;
-}

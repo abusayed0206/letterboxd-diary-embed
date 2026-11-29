@@ -8,4 +8,4 @@ if [ -z "$1" ] || [ "$1" == "-h" ] || [ "$1" == "--help" ] || [ "$1" == "help" ]
     exit 1
 fi
 
-npx wrangler kv:key delete $1 --binding letterboxd_diary_cache
+npx wrangler kv key delete "html:v2:$1" --binding letterboxd_diary_cache --remote

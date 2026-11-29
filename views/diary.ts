@@ -1,9 +1,15 @@
-import { Diary } from 'letterboxd-api';
+import type { Diary } from 'letterboxd-api';
 
-const html = (strings: TemplateStringsArray, ...values: any) => String.raw({ raw: strings }, ...values);
+function escapeAttribute(value: string): string {
+	return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
 
-export default function diaryView(diaryList: Diary[], username: string): string {
-	return html`
+function httpsAttribute(value: string | undefined): string {
+	return value && URL.canParse(value) && new URL(value).protocol === 'https:' ? escapeAttribute(value) : '';
+}
+
+export default function diaryView(diaryList: Diary[]): string {
+	return `
 		<style>
 			#letterboxd-embed-tc {
 				display: grid;
@@ -72,10 +78,10 @@ export default function diaryView(diaryList: Diary[], username: string): string 
 		<div id="letterboxd-embed-tc">
 			${diaryList
 				.map(
-					(diary) => html`
+					(diary) => `
 						<div class="letterboxd-embed-tc-poster">
-							<a href="${diary.uri}" target="_blank">
-								<img src="${diary.film?.image?.large ?? ''}" alt="${diary.film.title} poster" />
+							<a href="${httpsAttribute(diary.uri)}" target="_blank" rel="noopener noreferrer">
+								<img src="${httpsAttribute(diary.film.image?.large)}" alt="${escapeAttribute(diary.film.title)} poster" />
 							</a>
 						</div>
 					`

@@ -9,7 +9,7 @@
 
     <div id="letterboxd-embed-wrapper-tc"></div>
     <script>
-        fetch('http://127.0.0.1:8787/?test=true&username=timciep')
+        fetch('http://127.0.0.1:8787/?test=false&username=timciep')
             .then(response => response.text())
             .then(data => {
                 document.getElementById('letterboxd-embed-wrapper-tc').innerHTML = data;
