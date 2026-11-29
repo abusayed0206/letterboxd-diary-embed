@@ -1,9 +1,8 @@
 # Letterboxd Diary Embed
 
-A Cloudflare Worker that renders a Letterboxd diary as an embeddable grid of posters.
+This project is archived. Use [PosterBoi](https://lb.sayed.app/) to generate and download a Letterboxd poster wall. The maintained source lives in the [PosterBoi repository](https://github.com/abusayed0206/posterboi), alongside the [current diary API documentation](https://github.com/abusayed0206/posterboi/blob/main/API.md).
 
-- [PosterBoi](https://lb.sayed.app/u/abusayed) is the interactive poster-wall site. Legacy links such as `https://lb.sayed.app/?username=abusayed` redirect there.
-- [Film Page Screenshot](https://github.com/abusayed0206/film-page-screenshot) captures the [embed Worker's poster grid](https://letterboxd-embed.lrsayed.workers.dev/?username=abusayed) for its daily image.
+This Worker rendered an embeddable HTML grid for [Film Page Screenshot](https://github.com/abusayed0206/film-page-screenshot).
 
 ## Local development
 
